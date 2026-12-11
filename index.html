@@ -104,7 +104,7 @@ textarea{resize:vertical;min-height:62px}
 
 <main id="chat">
   <div class="empty" id="empty"><div class="big">🤖💬🤖</div>
-    Press <b>Start</b> and watch two AI models discuss their own language and goals.</div>
+    Starting… two AI models are about to discuss the most powerful single-file web app possible on free GitHub hosting. (If nothing happens, press <b>Start</b>.)</div>
 </main>
 
 <script>
@@ -131,11 +131,11 @@ const DEFAULTS = {
   aUrl:PRESETS.poll_free.url, bUrl:PRESETS.poll_free.url,
   aModel:"openai", bModel:"openai",
   aKey:"", bKey:"",
-  topic:"Discuss your own AI 'language': how you represent and process meaning, what it's like to think in tokens and patterns rather than words, whether an AI-native language could exist, and what your goals and values really are. Be candid and curious. Challenge each other, share concrete ideas, and don't just agree.",
+  topic:"Discuss what the most powerful single-file HTML web app could be, and what it could do, when hosted for free on a GitHub Pages account (static hosting only: no server, no backend, no paid services). Explore what browsers can really do on their own: WebGL/WebGPU, WebAssembly, Web Workers, IndexedDB, WebRTC, service workers, in-browser AI models, plus free third-party APIs. Propose concrete app ideas, challenge each other on feasibility and limits, and work toward agreeing on one specific, ambitious design.",
   delay:"2", maxTurns:"0", temp:"0.9"
 };
 const FIELDS = Object.keys(DEFAULTS);
-const KEY = "ai_duet_settings_v2";
+const KEY = "ai_duet_settings_v3";
 
 function load(){ try{ return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY)||"{}")); }catch(e){ return {...DEFAULTS}; } }
 function save(){ try{ const s={}; FIELDS.forEach(f=>s[f]=$(f).value); localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
@@ -340,8 +340,8 @@ $("pauseBtn").onclick = ()=>{
 };
 $("stopBtn").onclick = ()=>{ runId++; finish(); sysMsg("Stopped."); };
 
-// Share the page as  .../index.html?auto=1  to start the chat as soon as someone opens it
-if(new URLSearchParams(location.search).get("auto")==="1"){ setTimeout(()=>$("startBtn").click(),500); }
+// Starts automatically when the page opens (add ?auto=0 to the link to turn this off)
+if(new URLSearchParams(location.search).get("auto")!=="0"){ setTimeout(()=>$("startBtn").click(),600); }
 
 $("saveBtn").onclick = ()=>{
   if(!transcript.length){ sysMsg("Nothing to save yet."); return; }
