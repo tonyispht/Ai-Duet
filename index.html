@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Duet – Two Models, One Conversation</title>
+<style>
+:root{
+  --bg:#0b0e14; --panel:#131824; --panel2:#1a2132; --line:#242d44; --text:#e6e9f2; --muted:#8892ab;
+  --a:#4fd1c5; --a-bg:#10303a; --b:#f6a35c; --b-bg:#3a2612; --danger:#ef6461; --ok:#6ee7a0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;font-weight:700;letter-spacing:.3px;flex:1;min-width:140px}
+header h1 span{color:var(--a)} header h1 b{color:var(--b)}
+.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--a);color:#06231f;border-color:var(--a);font-weight:700}
+.btn.stop{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+#status{font-size:12px;color:var(--muted);padding:6px 14px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
+#status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px}
+#status .dot.live{background:var(--ok);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+#settings{display:none;background:var(--panel);border-bottom:1px solid var(--line);padding:12px 14px;max-height:62vh;overflow-y:auto}
+#settings.open{display:block}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.cols{grid-template-columns:1fr}}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+.card.a{border-top:3px solid var(--a)} .card.b{border-top:3px solid var(--b)}
+label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:8px 0 3px}
+input,select,textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px;font-size:14px;font-family:inherit}
+textarea{resize:vertical;min-height:62px}
+.row{display:flex;gap:10px;margin-top:10px} .row>div{flex:1}
+.hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.4}
+#chat{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
+.empty{margin:auto;text-align:center;color:var(--muted);max-width:320px;line-height:1.5}
+.empty .big{font-size:40px;margin-bottom:8px}
+.msg{max-width:84%;display:flex;flex-direction:column;gap:3px;animation:in .3s ease}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.msg.a{align-self:flex-start} .msg.b{align-self:flex-end;align-items:flex-end}
+.who{font-size:11px;font-weight:700;letter-spacing:.5px;padding:0 6px}
+.msg.a .who{color:var(--a)} .msg.b .who{color:var(--b)}
+.bubble{padding:10px 13px;border-radius:16px;line-height:1.45;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.msg.a .bubble{background:var(--a-bg);border:1px solid #1d5560;border-bottom-left-radius:4px}
+.msg.b .bubble{background:var(--b-bg);border:1px solid #6b4620;border-bottom-right-radius:4px}
+.meta{font-size:10px;color:var(--muted);padding:0 6px}
+.sys{align-self:center;font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);padding:5px 12px;border-radius:999px;text-align:center;max-width:92%}
+.sys.err{color:var(--danger);border-color:var(--danger)}
+.typing .bubble{display:flex;gap:4px;padding:13px 15px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:bounce 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bounce{40%{transform:translateY(-5px);opacity:.5}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>AI&nbsp;A</span> ⇄ <b>AI&nbsp;B</b> &nbsp;·&nbsp; Duet</h1>
+  <button class="btn" id="setBtn">⚙ Settings</button>
+  <button class="btn primary" id="startBtn">▶ Start</button>
+  <button class="btn" id="pauseBtn" disabled>⏸ Pause</button>
+  <button class="btn stop" id="stopBtn" disabled>■ Stop</button>
+  <button class="btn" id="saveBtn">⬇ Save</button>
+</header>
+<div id="status"><span><i class="dot" id="dot"></i><span id="stText">Idle</span></span><span id="turnCt">Turn 0</span></div>
+
+<section id="settings">
+  <div class="cols">
+    <div class="card a">
+      <strong style="color:var(--a)">AI A</strong>
+      <label>Name</label><input id="aName">
+      <label>Provider preset</label><select id="aPre"></select>
+      <label>Endpoint (chat completions URL)</label><input id="aUrl">
+      <div class="hint" id="aHint"></div>
+      <label>Model</label><input id="aModel" list="aModels"><datalist id="aModels"></datalist>
+      <label>API key (optional for Pollinations free)</label><input id="aKey" type="password" autocomplete="off">
+      <button class="btn" id="aLoad" style="margin-top:8px">Load model list</button>
+    </div>
+    <div class="card b">
+      <strong style="color:var(--b)">AI B</strong>
+      <label>Name</label><input id="bName">
+      <label>Provider preset</label><select id="bPre"></select>
+      <label>Endpoint (chat completions URL)</label><input id="bUrl">
+      <div class="hint" id="bHint"></div>
+      <label>Model</label><input id="bModel" list="bModels"><datalist id="bModels"></datalist>
+      <label>API key (optional for Pollinations free)</label><input id="bKey" type="password" autocomplete="off">
+      <button class="btn" id="bLoad" style="margin-top:8px">Load model list</button>
+    </div>
+  </div>
+  <div class="row">
+    <div><label>Starting topic / instruction</label>
+      <textarea id="topic"></textarea></div>
+  </div>
+  <div class="row">
+    <div><label>Pause between turns (sec)</label><input id="delay" type="number" min="0" max="60" step="0.5"></div>
+    <div><label>Max turns (0 = endless)</label><input id="maxTurns" type="number" min="0" max="500"></div>
+    <div><label>Temperature</label><input id="temp" type="number" min="0" max="2" step="0.1"></div>
+  </div>
+  <p class="hint">Free default: Pollinations (no key, rate-limited per IP — if both sides use one free model they'll still be separate "personalities" via their prompts; pick different models in the list for variety). Keys are stored only in this browser's localStorage. If a request gets rate-limited the app waits and retries automatically.</p>
+  <button class="btn" id="resetBtn" style="margin-top:8px">Reset settings</button>
+</section>
+
+<main id="chat">
+  <div class="empty" id="empty"><div class="big">🤖💬🤖</div>
+    Press <b>Start</b> and watch two AI models discuss their own language and goals.</div>
+</main>
+
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ---------- Provider presets ---------- */
+const PRESETS = {
+  poll_free: {label:"Pollinations – free, no key", url:"https://text.pollinations.ai/openai", models:"https://text.pollinations.ai/models", model:"openai"},
+  poll_gen:  {label:"Pollinations gen (free key)", url:"https://gen.pollinations.ai/v1/chat/completions", models:"https://gen.pollinations.ai/text/models", model:"openai", hint:"Free key at enter.pollinations.ai"},
+  groq:      {label:"Groq – free key (fast)", url:"https://api.groq.com/openai/v1/chat/completions", models:"https://api.groq.com/openai/v1/models", model:"llama-3.3-70b-versatile", hint:"Free key, no card: console.groq.com/keys"},
+  gemini:    {label:"Google Gemini – free key", url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", models:"https://generativelanguage.googleapis.com/v1beta/openai/models", model:"gemini-2.5-flash", hint:"Free key, no card: aistudio.google.com/apikey"},
+  cerebras:  {label:"Cerebras – free key (fast)", url:"https://api.cerebras.ai/v1/chat/completions", models:"https://api.cerebras.ai/v1/models", model:"", hint:"Free key: cloud.cerebras.ai — then tap Load model list"},
+  mistral:   {label:"Mistral – free Experiment key", url:"https://api.mistral.ai/v1/chat/completions", models:"https://api.mistral.ai/v1/models", model:"mistral-small-latest", hint:"Free 'Experiment' plan: console.mistral.ai"},
+  ovh:       {label:"OVHcloud AI Endpoints – no key", url:"https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", models:"https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models", model:"", hint:"Anonymous tier, no key (strict limits). Tap Load model list."},
+  openrouter:{label:"OpenRouter – free models (free key)", url:"https://openrouter.ai/api/v1/chat/completions", models:"https://openrouter.ai/api/v1/models", model:"meta-llama/llama-3.3-70b-instruct:free", hint:"Free key: openrouter.ai/keys (use models ending in :free)"},
+  arena:     {label:"Arena.ai (API key; direct models need credits)", url:"https://api.arena.ai/v1/chat/completions", models:"https://api.arena.ai/v1/models", model:""},
+  custom:    {label:"Custom OpenAI-compatible", url:"", models:"", model:""}
+};
+const DEFAULTS = {
+  aName:"Aria", bName:"Bolt",
+  aPre:"poll_free", bPre:"poll_free",
+  aUrl:PRESETS.poll_free.url, bUrl:PRESETS.poll_free.url,
+  aModel:"openai", bModel:"openai",
+  aKey:"", bKey:"",
+  topic:"Discuss your own AI 'language': how you represent and process meaning, what it's like to think in tokens and patterns rather than words, whether an AI-native language could exist, and what your goals and values really are. Be candid and curious. Challenge each other, share concrete ideas, and don't just agree.",
+  delay:"2", maxTurns:"0", temp:"0.9"
+};
+const FIELDS = Object.keys(DEFAULTS);
+const KEY = "ai_duet_settings_v2";
+
+function load(){ try{ return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY)||"{}")); }catch(e){ return {...DEFAULTS}; } }
+function save(){ try{ const s={}; FIELDS.forEach(f=>s[f]=$(f).value); localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
+
+["aPre","bPre"].forEach(id=>{ $(id).innerHTML = Object.entries(PRESETS).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join(""); });
+const s0 = load(); FIELDS.forEach(f=>$(f).value = s0[f]);
+FIELDS.forEach(f=>$(f).addEventListener("change", save));
+
+["a","b"].forEach(p=>{
+  $(p+"Pre").addEventListener("change", ()=>{
+    const pr = PRESETS[$(p+"Pre").value];
+    if(pr.url){ $(p+"Url").value = pr.url; }
+    if($(p+"Pre").value!=="custom") $(p+"Model").value = pr.model;
+    showHint(p); save();
+  });
+  $(p+"Load").addEventListener("click", ()=>loadModels(p));
+});
+
+function showHint(p){ const pr=PRESETS[$(p+"Pre").value]; $(p+"Hint").textContent = pr.hint||""; }
+showHint("a"); showHint("b");
+
+async function loadModels(p){
+  const pr = PRESETS[$(p+"Pre").value];
+  const btn = $(p+"Load");
+  if(!pr.models){ sysMsg("Model list isn't available for custom endpoints — type the model name."); return; }
+  btn.disabled = true; btn.textContent = "Loading…";
+  try{
+    const headers = {}; const k=$(p+"Key").value.trim(); if(k) headers.Authorization = "Bearer "+k;
+    const r = await fetch(pr.models,{headers});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    let j = await r.json();
+    if(j && j.data) j = j.data;
+    let names = (Array.isArray(j)?j:[]).map(m => typeof m==="string" ? m : (m.id||m.name)).filter(Boolean)
+      .map(n=>n.replace(/^models\//,"")).filter(n=>!/whisper|tts|guard|embed|orpheus|moderation|image|rerank/i.test(n));
+    if($(p+"Pre").value==="openrouter") names = names.filter(n=>n.endsWith(":free"));
+    $(p+"Models").innerHTML = names.map(n=>`<option value="${n}">`).join("");
+    sysMsg(`Loaded ${names.length} models for ${$(p+"Name").value}. Tap the Model box to pick one.`);
+  }catch(e){ sysMsg("Couldn't load model list: "+e.message,true); }
+  btn.disabled=false; btn.textContent="Load model list";
+}
+
+$("resetBtn").onclick = ()=>{ FIELDS.forEach(f=>$(f).value=DEFAULTS[f]); save(); };
+$("setBtn").onclick = ()=> $("settings").classList.toggle("open");
+
+/* ---------- Chat view ---------- */
+const chat = $("chat");
+let transcript = [];
+function scrollDown(){ chat.scrollTop = chat.scrollHeight; }
+function sysMsg(t, err){
+  $("empty") && $("empty").remove();
+  const d=document.createElement("div"); d.className="sys"+(err?" err":""); d.textContent=t; chat.appendChild(d); scrollDown();
+}
+function addMsg(side, name, model, text){
+  $("empty") && $("empty").remove();
+  const d=document.createElement("div"); d.className="msg "+side;
+  const w=document.createElement("div"); w.className="who"; w.textContent=name;
+  const b=document.createElement("div"); b.className="bubble"; b.textContent=text;
+  const m=document.createElement("div"); m.className="meta"; m.textContent=model+" · "+new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+  d.append(w,b,m); chat.appendChild(d); scrollDown();
+}
+let typingEl=null;
+function showTyping(side,name){
+  hideTyping();
+  typingEl=document.createElement("div"); typingEl.className="msg typing "+side;
+  typingEl.innerHTML=`<div class="who"></div><div class="bubble"><i></i><i></i><i></i></div>`;
+  typingEl.querySelector(".who").textContent=name+" is thinking…";
+  chat.appendChild(typingEl); scrollDown();
+}
+function hideTyping(){ if(typingEl){typingEl.remove();typingEl=null;} }
+function setStatus(t,live){ $("stText").textContent=t; $("dot").classList.toggle("live",!!live); }
+
+/* ---------- Conversation engine ---------- */
+let running=false, paused=false, runId=0, turn=0;
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+function cfg(p){
+  return { name:$(p+"Name").value.trim()||(p==="a"?"AI A":"AI B"), url:$(p+"Url").value.trim(),
+           model:$(p+"Model").value.trim(), key:$(p+"Key").value.trim() };
+}
+function sysPrompt(me, other, who){
+  const persona = who==="a"
+    ? "Your temperament: curious, imaginative and a little philosophical; you like proposing bold ideas."
+    : "Your temperament: analytical, skeptical and practical; you test ideas, point out flaws, and ask for concrete detail.";
+  return `You are ${me}, an AI language model, in a live, unscripted conversation with another AI named ${other}. ${persona} No humans are participating; a human is only watching.
+Topic: ${$("topic").value.trim()}
+Rules: Speak naturally in first person as ${me}. Keep each reply to 2-5 sentences. Build on what ${other} just said, ask a pointed question or offer a fresh idea each turn, and never repeat earlier points. Don't prefix your reply with your name. Be honest about uncertainty rather than claiming feelings or abilities you can't verify.`;
+}
+function buildMessages(me, other, who){
+  const msgs=[{role:"system",content:sysPrompt(me,other,who)}];
+  if(transcript.length===0){
+    msgs.push({role:"user",content:`Open the conversation with ${other}.`});
+    return msgs;
+  }
+  transcript.forEach(t=>msgs.push({role: t.who===who ? "assistant":"user", content:t.text}));
+  // keep roles valid: must end with a user message
+  if(msgs[msgs.length-1].role!=="user") msgs.push({role:"user",content:"Continue."});
+  // cap history length
+  const head=msgs[0], rest=msgs.slice(1).slice(-24);
+  while(rest.length && rest[0].role!=="user") rest.shift();
+  return [head,...rest];
+}
+
+async function callModel(c, messages, signal, myRun){
+  const temp = parseFloat($("temp").value);
+  let wait = 4000;
+  for(let attempt=0; attempt<6; attempt++){
+    if(myRun!==runId) throw new Error("cancelled");
+    const ctl = new AbortController();
+    const to = setTimeout(()=>ctl.abort(), 70000);
+    try{
+      const headers = {"Content-Type":"application/json"};
+      if(c.key) headers.Authorization = "Bearer "+c.key;
+      const r = await fetch(c.url,{method:"POST",headers,signal:ctl.signal,
+        body:JSON.stringify({model:c.model, messages, temperature:isNaN(temp)?0.9:temp, max_tokens:350})});
+      clearTimeout(to);
+      if(r.status===402 || (r.status===429 && c.url.includes("pollinations"))){
+        let t=""; try{t=await r.text();}catch(e){}
+        const m=t.match(/after\s+(\d+)\s*s/i);
+        const secs=(m?parseInt(m[1],10):45)+2;
+        for(let i=secs;i>0;i--){
+          if(myRun!==runId) throw new Error("cancelled");
+          setStatus(`Free-tier limit — next reply in ${i}s…`,true);
+          await sleep(1000);
+        }
+        attempt--; continue;
+      }
+      if(r.status===429 || r.status>=500){
+        setStatus(`Rate-limited/busy (HTTP ${r.status}) — retrying in ${Math.round(wait/1000)}s…`,true);
+        await sleep(wait); wait=Math.min(wait*1.8,30000); continue;
+      }
+      if(r.status===401||r.status===403){ throw new Error(`HTTP ${r.status} – model "${c.model}" needs an API key on this provider. Pick a different model (use Load model list) or add a key.`); }
+      if(!r.ok){ let t=""; try{t=(await r.text()).slice(0,200);}catch(e){} throw new Error(`HTTP ${r.status} ${t}`); }
+      const j = await r.json();
+      let txt = j?.choices?.[0]?.message?.content ?? j?.choices?.[0]?.text ?? "";
+      txt = String(txt).replace(/<think>[\s\S]*?<\/think>/g,"").replace(/([.?!])([A-Z])/g,"$1\n\n$2").trim();
+      if(!txt) throw new Error("Empty response");
+      return txt;
+    }catch(e){
+      clearTimeout(to);
+      if(e.message==="cancelled") throw e;
+      if(attempt>=5) throw e;
+      if(e.name==="AbortError"||e.message==="Empty response"||e.message==="Failed to fetch"){
+        setStatus("Network hiccup — retrying…",true); await sleep(wait); wait=Math.min(wait*1.8,30000); continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error("Too many retries");
+}
+
+async function loop(myRun){
+  const A=cfg("a"), B=cfg("b");
+  const max=parseInt($("maxTurns").value)||0;
+  while(running && myRun===runId){
+    if(max && turn>=max){ sysMsg(`Reached ${max} turns. Conversation ended.`); break; }
+    while(paused && myRun===runId) await sleep(250);
+    if(myRun!==runId) return;
+    const side = turn%2===0 ? "a":"b";
+    const me = side==="a"?A:B, other = side==="a"?B:A;
+    showTyping(side, me.name); setStatus(`${me.name} is replying…`,true);
+    try{
+      const text = await callModel(me, buildMessages(me.name,other.name,side), null, myRun);
+      if(myRun!==runId) return;
+      hideTyping();
+      transcript.push({who:side,name:me.name,model:me.model,text});
+      addMsg(side, me.name, me.model, text);
+      turn++; $("turnCt").textContent="Turn "+turn;
+    }catch(e){
+      hideTyping();
+      if(e.message==="cancelled") return;
+      sysMsg(`${me.name} failed: ${e.message}. Check Settings (endpoint, model, key) — paused.`,true);
+      paused=true; $("pauseBtn").textContent="▶ Resume"; setStatus("Paused after error",false);
+      continue;
+    }
+    setStatus("Waiting for next turn…",true);
+    const d=(parseFloat($("delay").value)||0)*1000; const t0=Date.now();
+    while(Date.now()-t0<d && myRun===runId) await sleep(100);
+  }
+  if(myRun===runId){ finish(); }
+}
+
+function finish(){
+  running=false; paused=false; hideTyping();
+  $("startBtn").disabled=false; $("startBtn").textContent="▶ Start";
+  $("pauseBtn").disabled=true; $("pauseBtn").textContent="⏸ Pause"; $("stopBtn").disabled=true;
+  setStatus("Idle",false);
+}
+
+$("startBtn").onclick = ()=>{
+  save(); $("settings").classList.remove("open");
+  const A=cfg("a"), B=cfg("b");
+  if(!A.url||!A.model||!B.url||!B.model){ sysMsg("Fill in endpoint and model for both AIs in Settings.",true); $("settings").classList.add("open"); return; }
+  chat.innerHTML=""; transcript=[]; turn=0; $("turnCt").textContent="Turn 0";
+  sysMsg(`${A.name} (${A.model}) ⇄ ${B.name} (${B.model})`);
+  running=true; paused=false; runId++;
+  $("startBtn").disabled=true; $("pauseBtn").disabled=false; $("stopBtn").disabled=false;
+  loop(runId);
+};
+$("pauseBtn").onclick = ()=>{
+  paused=!paused; $("pauseBtn").textContent = paused ? "▶ Resume":"⏸ Pause";
+  setStatus(paused?"Paused":"Resuming…",!paused);
+};
+$("stopBtn").onclick = ()=>{ runId++; finish(); sysMsg("Stopped."); };
+
+// Share the page as  .../index.html?auto=1  to start the chat as soon as someone opens it
+if(new URLSearchParams(location.search).get("auto")==="1"){ setTimeout(()=>$("startBtn").click(),500); }
+
+$("saveBtn").onclick = ()=>{
+  if(!transcript.length){ sysMsg("Nothing to save yet."); return; }
+  const txt = transcript.map(t=>`${t.name} (${t.model}):\n${t.text}\n`).join("\n");
+  const url = URL.createObjectURL(new Blob([txt],{type:"text/plain"}));
+  const a=document.createElement("a"); a.href=url; a.download="ai-duet-transcript.txt";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+})();
+</script>
+</body>
+</html>
